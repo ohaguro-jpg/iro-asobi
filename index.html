@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>CHROMA//LAB — いろあそび</title>
+<style>
+  :root {
+    --acc: #39F3A2;
+    --bg: #050607;
+    --line: #2a2f35;
+    --txt: #c9d3db;
+    --dim: #5d6871;
+    --mono: "SF Mono", Menlo, Consolas, "Roboto Mono", ui-monospace, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+    font-family: var(--mono);
+    color: var(--txt);
+  }
+  #art { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+  /* トースト(UI OFF時の脱出ヒント、数秒で消える) */
+  #toast {
+    position: fixed;
+    left: 50%; bottom: 16%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    color: rgba(255,255,255,0.8);
+    background: rgba(0,0,0,0.4);
+    border: 1px solid var(--line);
+    padding: 9px 16px;
+    z-index: 20;
+    opacity: 0;
+    transition: opacity 0.5s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  /* ===== 上部HUD ===== */
+  #hud {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+    z-index: 8;
+    background: linear-gradient(rgba(4,5,7,0.72), rgba(4,5,7,0.0));
+    transition: opacity 0.4s;
+  }
+  .hud-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--dim);
+  }
+  #sysStat { display: flex; align-items: center; gap: 6px; }
+  #sysDot {
+    width: 6px; height: 6px;
+    background: var(--acc);
+    border-radius: 50%;
+    animation: blink 2s infinite;
+  }
+  @keyframes blink { 0%,100% {opacity:1} 50% {opacity:0.15} }
+
+  #hexOut {
+    margin-top: 8px;
+    font-size: 34px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: #fff;
+    text-shadow: 0 0 18px var(--acc);
+    line-height: 1.1;
+  }
+  #hexOut::before { content: "▸ "; color: var(--acc); font-size: 20px; }
+  #subOut {
+    margin-top: 8px;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    color: var(--dim);
+  }
+
+  /* ===== 下部ドック ===== */
+  #dock {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    display: flex;
+    gap: 1px;
+    background: var(--line);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 8;
+    transition: opacity 0.4s;
+  }
+  #dock button {
+    flex: 1;
+    background: rgba(7,9,11,0.88);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: none;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    padding: 16px 0 14px;
+  }
+  #dock button.active {
+    color: var(--acc);
+    box-shadow: inset 0 2px 0 var(--acc);
+    background: rgba(12,16,18,0.92);
+  }
+
+  /* ===== コンソールパネル ===== */
+  #console {
+    position: fixed;
+    left: 0; right: 0;
+    bottom: calc(47px + env(safe-area-inset-bottom));
+    z-index: 7;
+    background: rgba(6,8,10,0.86);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid var(--line);
+    padding: 14px 14px 10px;
+    transform: translateY(115%);
+    transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    touch-action: auto;
+    max-height: 62vh;
+    overflow-y: auto;
+  }
+  #console.open { transform: translateY(0); }
+
+  .sec {
+    font-size: 9px;
+    letter-spacing: 0.28em;
+    color: var(--dim);
+    margin: 12px 0 7px;
+  }
+  .sec:first-child { margin-top: 0; }
+  .sec::before { content: "// "; color: var(--acc); }
+
+  .presets {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .presets::-webkit-scrollbar { display: none; }
+  .preset {
+    flex: 0 0 auto;
+    width: 58px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: #0b0d0f;
+    padding: 4px;
+    font-family: var(--mono);
+  }
+  .preset .sw { height: 26px; border-radius: 1px; }
+  .preset .nm {
+    font-size: 8px;
+    letter-spacing: 0.14em;
+    color: var(--dim);
+    text-align: center;
+    padding-top: 4px;
+  }
+  .preset.active { border-color: var(--acc); }
+  .preset.active .nm { color: var(--acc); }
+
+  .in-row { display: flex; gap: 6px; align-items: stretch; }
+  #hexIn {
+    flex: 1;
+    background: #0b0d0f;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 15px;
+    letter-spacing: 0.14em;
+    padding: 10px 12px;
+    text-transform: uppercase;
+    outline: none;
+    min-width: 0;
+  }
+  #hexIn:focus { border-color: var(--acc); }
+  #hexIn.err { border-color: #ff3b52; color: #ff3b52; }
+  #colorIn {
+    width: 44px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: #0b0d0f;
+    padding: 4px;
+  }
+  .kbtn {
+    background: #0b0d0f;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    color: var(--txt);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    padding: 0 14px;
+  }
+  .kbtn:active { background: #161a1e; }
+  .kbtn.active {
+    border-color: var(--acc);
+    color: var(--acc);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--acc) 35%, transparent);
+  }
+
+  .sl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+  }
+  .sl-row label {
+    width: 34px;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    color: var(--dim);
+    flex: 0 0 auto;
+  }
+  .sl-row output {
+    width: 34px;
+    font-size: 9px;
+    color: var(--acc);
+    text-align: right;
+    flex: 0 0 auto;
+  }
+  input[type=range] {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 2px;
+    background: var(--line);
+    touch-action: pan-x;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 1px;
+    background: var(--acc);
+    border: none;
+  }
+
+  .sys-row { display: flex; gap: 6px; margin-bottom: 4px; }
+  .sys-row .kbtn { flex: 1; padding: 12px 0; text-align: center; }
+
+  body.ui-off #hud, body.ui-off #dock, body.ui-off #console {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .keys {
+    margin-top: 12px;
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    line-height: 1.9;
+    color: var(--dim);
+    display: none; /* PCのみ表示 */
+  }
+
+  /* ===== PC(ワイド画面)レイアウト ===== */
+  @media (min-width: 700px) {
+    #hexOut { font-size: 44px; }
+    #dock {
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+      width: 560px;
+      border: 1px solid var(--line);
+      border-bottom: none;
+    }
+    #console {
+      left: auto;
+      right: 18px;
+      bottom: 88px; /* ドックに被せない */
+      width: 430px;
+      border: 1px solid var(--line);
+      max-height: calc(100vh - 124px);
+      overflow-x: hidden;
+      transform: translateX(120%);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #console.open { transform: translateX(0); }
+    .keys { display: block; }
+  }
+
+</style>
+</head>
+<body>
+<canvas id="art"></canvas>
+<div id="toast">DOUBLE-TAP OR [ESC] TO EXIT</div>
+
+<header id="hud">
+  <div class="hud-row">
+    <span>CHROMA://LAB</span>
+    <span id="sysStat"><span id="sysDot"></span><span id="statTxt">SYS.OK</span></span>
+  </div>
+  <div id="hexOut">#39F3A2</div>
+</header>
+
+<div id="console">
+  <div class="sec">FLOW_PRESETS</div>
+  <div class="presets" id="presets"></div>
+
+  <div class="sec">COLOR_INPUT</div>
+  <div class="in-row">
+    <input id="hexIn" type="text" inputmode="text" autocomplete="off"
+           spellcheck="false" maxlength="7" placeholder="#39F3A2">
+    <input id="colorIn" type="color" value="#39f3a2">
+    <button class="kbtn" id="rndBtn">RND</button>
+    <button class="kbtn active" id="driftBtn">DRIFT</button>
+  </div>
+  <div id="subOut">RGB 057.243.162 · HSL 158.078.058</div>
+
+  <div class="sec">PARAMETERS</div>
+  <div class="sl-row"><label>HUE</label><input type="range" id="hue" min="0" max="359" value="158"><output id="hueV">158</output></div>
+  <div class="sl-row"><label>SAT</label><input type="range" id="sat" min="0" max="100" value="78"><output id="satV">078</output></div>
+  <div class="sl-row"><label>LUM</label><input type="range" id="lum" min="5" max="95" value="58"><output id="lumV">058</output></div>
+  <div class="sl-row"><label>SPD</label><input type="range" id="spd" min="0" max="100" value="30"><output id="spdV">030</output></div>
+  <div class="sl-row"><label>GLW</label><input type="range" id="glw" min="20" max="100" value="70"><output id="glwV">070</output></div>
+
+  <div class="sec">SYSTEM</div>
+  <div class="sys-row">
+    <button class="kbtn" id="shuffleBtn">SHUFFLE</button>
+    <button class="kbtn" id="fsBtn">FULLSCRN</button>
+    <button class="kbtn" id="uiOffBtn">UI OFF</button>
+  </div>
+  <div class="keys">[1/2/3] MODE · [D] DRIFT · [R] RANDOM · [S] SHUFFLE · [F] FULLSCREEN · [H] HIDE UI · [M] MENU · [←→] HUE · [↑↓] LUM</div>
+</div>
+
+<nav id="dock">
+  <button data-mode="FLOW">FLOW</button>
+  <button data-mode="MONO" class="active">MONO</button>
+  <button data-mode="AUDIO">AUDIO</button>
+  <button id="menuBtn">MENU ▲</button>
+</nav>
+
+<script>
+'use strict';
+
+// ================= 色ユーティリティ =================
+function hsl2rgb(h, s, l) {
+  s /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
+}
+function rgb2hsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  let h = 0, s = 0;
+  const l = (mx + mn) / 2;
+  if (mx !== mn) {
+    const d = mx - mn;
+    s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0));
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+  }
+  // 丸めない(往復誤差でHEXがズレるのを防ぐ)
+  return [h, s * 100, l * 100];
+}
+function rgb2hex(r, g, b) {
+  return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+function parseHex(str) {
+  const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(str.trim());
+  if (!m) return null;
+  let hex = m[1];
+  if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+  return [parseInt(hex.slice(0,2),16), parseInt(hex.slice(2,4),16), parseInt(hex.slice(4,6),16)];
+}
+const pad3 = n => String(Math.round(n)).padStart(3, '0');
+
+// ================= 状態 =================
+const state = {
+  mode: 'MONO',        // FLOW | MONO | AUDIO
+  h: 158, s: 78, l: 58,
+  drift: true,
+  driftOff: 0,
+  speed: 0.3,
+  glow: 0.7,
+};
+
+const PRESETS = [
+  { name: 'AURORA', bg: '#020510', colors: ['#00ffcc','#4d7cff','#9d4dff','#00e0ff','#2bff88'] },
+  { name: 'SUNSET', bg: '#12030a', colors: ['#ff6b35','#ff2d55','#ff9e00','#7b2ff7','#ffd166'] },
+  { name: 'NEON',   bg: '#050505', colors: ['#ff2d95','#00f0ff','#faff00','#7cff00','#ff6ec7'] },
+  { name: 'OCEAN',  bg: '#01060f', colors: ['#0077be','#00c2ba','#2456e5','#66e0ff','#00ffd0'] },
+  { name: 'EMBER',  bg: '#0d0300', colors: ['#ff4500','#ffae00','#c41e00','#ffdd55','#ff7733'] },
+  { name: 'SAKURA', bg: '#140a10', colors: ['#ffb7c5','#ff8fab','#ffe3ec','#e56b8c','#ffc9de'] },
+  { name: 'ABYSS',  bg: '#000308', colors: ['#0a2472','#123c8f','#1e6091','#00b4d8','#48cae4'] },
+  { name: 'RANDOM', bg: '#050505', colors: null },
+];
+let presetIndex = 0;
+let palette = PRESETS[0].colors.slice();
+let flowBg = PRESETS[0].bg;
+
+function randomPalette() {
+  const base = Math.random() * 360;
+  const out = [];
+  for (let i = 0; i < 5; i++) {
+    const h = (base + i * (30 + Math.random() * 50)) % 360;
+    out.push(`hsl(${Math.floor(h)}, ${70 + Math.random() * 30}%, ${50 + Math.random() * 18}%)`);
+  }
+  return out;
+}
+
+// ================= キャンバス =================
+const canvas = document.getElementById('art');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+let ready = false, sized = false;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (W > 0 && !sized) {
+    sized = true;
+    if (ready) buildBlobs();
+  }
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ================= ブロブ =================
+class Blob {
+  constructor(color, x, y, big) {
+    this.color = color;
+    this.x = x !== undefined ? x : Math.random() * W;
+    this.y = y !== undefined ? y : Math.random() * H;
+    this.k = big ? 0.35 + Math.random() * 0.35 : 0.10 + Math.random() * 0.15;
+    this.angle = Math.random() * Math.PI * 2;
+    this.turn = (Math.random() - 0.5) * 0.02;
+    this.v = 0.2 + Math.random() * 0.5;
+    this.life = big ? Infinity : 1;
+    this.born = big ? 1 : 0;
+  }
+  get r() { return this.k * Math.min(W, H); }
+  step(dt, spd) {
+    this.angle += this.turn * dt * spd;
+    this.x += Math.cos(this.angle) * this.v * dt * spd * 60;
+    this.y += Math.sin(this.angle) * this.v * dt * spd * 60;
+    const m = this.r * 0.5;
+    if (this.x < -m) this.x = W + m;
+    if (this.x > W + m) this.x = -m;
+    if (this.y < -m) this.y = H + m;
+    if (this.y > H + m) this.y = -m;
+    if (this.born < 1) this.born = Math.min(1, this.born + dt * 2.5);
+    if (this.life !== Infinity) this.life -= dt * 0.06;
+  }
+  draw(ctx, alpha) {
+    const r = this.r * (0.4 + 0.6 * this.born);
+    const a = alpha * this.born * (this.life === Infinity ? 1 : Math.max(0, Math.min(1, this.life)));
+    if (a <= 0 || r <= 0) return;
+    const g = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, r);
+    g.addColorStop(0, this.color);
+    g.addColorStop(1, 'transparent');
+    ctx.globalAlpha = a;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+let blobs = [];
+function buildBlobs() {
+  blobs = blobs.filter(b => b.life !== Infinity);
+  const fixed = [];
+  for (let i = 0; i < 6; i++) {
+    fixed.push(new Blob(palette[i % palette.length], undefined, undefined, true));
+  }
+  blobs = fixed.concat(blobs);
+}
+buildBlobs();
+ready = true;
+
+// ================= オーディオ解析 =================
+let audioCtx = null, analyser = null, freqData = null;
+let micState = 'OFF'; // OFF | LIVE | ERR
+let volS = 0, bassS = 0, midS = 0, highS = 0; // スムージング済み
+
+async function startMic() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') await audioCtx.resume();
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.7;
+    src.connect(analyser);
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+    micState = 'LIVE';
+  } catch (e) {
+    micState = 'ERR';
+  }
+  updateStat();
+}
+function bandAvg(from, to) {
+  let sum = 0;
+  for (let i = from; i < to; i++) sum += freqData[i];
+  return sum / (to - from);
+}
+function readAudio(dt) {
+  if (!analyser) return;
+  analyser.getByteFrequencyData(freqData);
+  const n = freqData.length;
+  const vol = bandAvg(0, n);
+  const bass = bandAvg(1, 10);
+  const mid = bandAvg(10, 45);
+  const high = bandAvg(45, 110);
+  const k = Math.min(1, dt * 8);
+  volS += (vol - volS) * k;
+  bassS += (bass - bassS) * k;
+  midS += (mid - midS) * k;
+  highS += (high - highS) * k;
+}
+
+// ================= 描画ループ =================
+let last = performance.now();
+let tt = 0;
+let audioHue = 0;
+let currentHex = '#39F3A2';
+let currentRGB = [57, 243, 162];
+let currentHSL = [158, 78, 58];
+
+function currentMonoHSL() {
+  const h = ((state.h + state.driftOff) % 360 + 360) % 360;
+  return [h, state.s, state.l];
+}
+
+function drawMono(dt) {
+  if (state.drift) state.driftOff += dt * (2 + state.speed * 14); // deg/s
+  const [h, s, l] = currentMonoHSL();
+  currentHSL = [h, s, l];
+  currentRGB = hsl2rgb(h, s, l);
+  currentHex = rgb2hex(...currentRGB);
+
+  const drift = tt * (0.15 + state.speed * 0.5);
+  const breathe = 1 + 0.07 * Math.sin(tt * 0.6);
+  const R = Math.max(W, H);
+
+  ctx.fillStyle = `hsl(${h}, ${s * 0.85}%, ${l * 0.42}%)`;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalCompositeOperation = 'lighter';
+  const spots = [
+    { x: W * (0.32 + 0.20 * Math.sin(drift)),        y: H * (0.36 + 0.18 * Math.cos(drift * 0.8)), r: R * 0.95 * breathe, c: `hsl(${h}, ${s}%, ${l}%)`,                            a: 0.50 },
+    { x: W * (0.72 + 0.18 * Math.cos(drift * 0.6)),  y: H * (0.68 + 0.20 * Math.sin(drift * 0.7)), r: R * 0.80 * breathe, c: `hsl(${(h + 24) % 360}, ${s}%, ${Math.max(l * 0.8, 8)}%)`, a: 0.42 },
+    { x: W * (0.55 + 0.25 * Math.sin(drift * 0.45)), y: H * (0.22 + 0.16 * Math.cos(drift * 0.5)), r: R * 0.45 * breathe, c: `hsl(${(h + 336) % 360}, ${s}%, ${Math.min(l + 14, 92)}%)`, a: 0.30 },
+  ];
+  const glow = 0.4 + state.glow * 0.6;
+  for (const sp of spots) {
+    const g = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, sp.r);
+    g.addColorStop(0, sp.c);
+    g.addColorStop(1, 'transparent');
+    ctx.globalAlpha = sp.a * glow;
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function drawFlow(dt) {
+  const spd = 0.15 + state.speed * 1.8;
+  ctx.fillStyle = flowBg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+  const alpha = 0.25 + state.glow * 0.45;
+  for (const b of blobs) {
+    b.step(dt, spd);
+    b.draw(ctx, alpha);
+  }
+  blobs = blobs.filter(b => b.life === Infinity || b.life > 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  const rgb = parseHex(palette[0]) || currentRGB;
+  currentRGB = rgb;
+  currentHSL = rgb2hsl(...rgb);
+  currentHex = rgb2hex(...rgb);
+}
+
+function drawAudio(dt) {
+  readAudio(dt);
+  audioHue = (audioHue + dt * (4 + state.speed * 30) + midS * dt * 0.35) % 360;
+  const h = (state.h + audioHue) % 360;
+  const vol01 = volS / 255;
+  const l = 14 + vol01 * 62;
+  currentHSL = [Math.round(h), 90, Math.round(l)];
+  currentRGB = hsl2rgb(h, 90, l);
+  currentHex = rgb2hex(...currentRGB);
+
+  ctx.fillStyle = `hsl(${h}, 80%, ${Math.max(4, l * 0.35)}%)`;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalCompositeOperation = 'lighter';
+  const R = Math.min(W, H);
+  const bands = [
+    { e: bassS, x: W * 0.5,  y: H * 0.62, k: 0.55, hh: h },
+    { e: midS,  x: W * 0.22, y: H * 0.30, k: 0.38, hh: (h + 30) % 360 },
+    { e: highS, x: W * 0.80, y: H * 0.28, k: 0.30, hh: (h + 330) % 360 },
+  ];
+  const glow = 0.4 + state.glow * 0.6;
+  for (const b of bands) {
+    const e01 = b.e / 255;
+    const r = R * b.k * (0.35 + e01 * 1.1);
+    if (r <= 0) continue;
+    const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
+    g.addColorStop(0, `hsl(${b.hh}, 95%, ${45 + e01 * 30}%)`);
+    g.addColorStop(1, 'transparent');
+    ctx.globalAlpha = (0.25 + e01 * 0.6) * glow;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // タッチ生まれの粒も描く
+  for (const b of blobs) {
+    if (b.life === Infinity) continue;
+    b.step(dt, 1);
+    b.draw(ctx, 0.5 * glow);
+  }
+  blobs = blobs.filter(b => b.life === Infinity || b.life > 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  tt += dt;
+  if (state.mode === 'MONO') drawMono(dt);
+  else if (state.mode === 'AUDIO') drawAudio(dt);
+  else drawFlow(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ================= HUD 読み出し(10Hzで更新) =================
+const hexOut = document.getElementById('hexOut');
+const subOut = document.getElementById('subOut');
+const statTxt = document.getElementById('statTxt');
+setInterval(() => {
+  hexOut.textContent = currentHex;
+  const [r, g, b] = currentRGB;
+  const [h, s, l] = currentHSL;
+  subOut.textContent = `RGB ${pad3(r)}.${pad3(g)}.${pad3(b)} · HSL ${pad3(h)}.${pad3(s)}.${pad3(l)}`;
+  document.documentElement.style.setProperty('--acc', currentHex);
+  // 入力欄も現在色をミラー(編集中は触らない)
+  if (document.activeElement !== hexIn) hexIn.value = currentHex;
+  colorIn.value = currentHex.toLowerCase();
+}, 100);
+
+function updateStat() {
+  if (state.mode === 'AUDIO') {
+    statTxt.textContent =
+      micState === 'LIVE' ? 'MIC.LIVE' :
+      micState === 'ERR'  ? 'MIC.ERR — TAP AUDIO' : 'MIC.INIT…';
+  } else {
+    statTxt.textContent = `SYS.OK · ${state.mode}`;
+  }
+}
+
+// ================= モード切替 =================
+const dockBtns = document.querySelectorAll('#dock [data-mode]');
+function setMode(m) {
+  state.mode = m;
+  dockBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+  if (m === 'AUDIO' && micState !== 'LIVE') startMic();
+  updateStat();
+}
+dockBtns.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+// ================= コンソール開閉 =================
+const consoleEl = document.getElementById('console');
+const menuBtn = document.getElementById('menuBtn');
+function setConsole(open) {
+  consoleEl.classList.toggle('open', open);
+  menuBtn.textContent = open ? 'MENU ▼' : 'MENU ▲';
+  menuBtn.classList.toggle('active', open);
+}
+menuBtn.addEventListener('click', () => setConsole(!consoleEl.classList.contains('open')));
+
+// ================= プリセット =================
+const presetsEl = document.getElementById('presets');
+PRESETS.forEach((p, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'preset' + (i === 0 ? ' active' : '');
+  const sw = document.createElement('div');
+  sw.className = 'sw';
+  sw.style.background = p.colors
+    ? `linear-gradient(135deg, ${p.colors.slice(0, 4).join(',')})`
+    : 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)';
+  const nm = document.createElement('div');
+  nm.className = 'nm';
+  nm.textContent = p.name;
+  btn.append(sw, nm);
+  btn.addEventListener('click', () => {
+    presetIndex = i;
+    document.querySelectorAll('.preset').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    palette = p.colors ? p.colors.slice() : randomPalette();
+    flowBg = p.bg;
+    buildBlobs();
+    setMode('FLOW');
+  });
+  presetsEl.appendChild(btn);
+});
+
+// ================= カラー入力 =================
+const hexIn = document.getElementById('hexIn');
+const colorIn = document.getElementById('colorIn');
+
+function setDrift(on) {
+  state.drift = on;
+  driftBtn.classList.toggle('active', on);
+}
+// exact=true: ユーザーが色を明示指定 → DRIFTを止めてその色を保つ
+function setColorHSL(h, s, l, exact) {
+  state.h = h; state.s = s; state.l = l;
+  state.driftOff = 0;
+  if (exact) setDrift(false);
+  syncSliders();
+  if (state.mode === 'FLOW') setMode('MONO');
+}
+function applyHexString(str, fromField) {
+  const rgb = parseHex(str);
+  if (!rgb) {
+    if (fromField) {
+      hexIn.classList.add('err');
+      setTimeout(() => hexIn.classList.remove('err'), 900);
+    }
+    return;
+  }
+  const [h, s, l] = rgb2hsl(...rgb);
+  setColorHSL(h, s, l, true);
+  hexIn.classList.remove('err');
+  hexIn.value = rgb2hex(...rgb);
+  colorIn.value = rgb2hex(...rgb).toLowerCase();
+}
+hexIn.addEventListener('change', () => applyHexString(hexIn.value, true));
+hexIn.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { applyHexString(hexIn.value, true); hexIn.blur(); }
+});
+colorIn.addEventListener('input', () => applyHexString(colorIn.value, false));
+
+document.getElementById('rndBtn').addEventListener('click', () => {
+  const h = Math.floor(Math.random() * 360);
+  const s = 60 + Math.floor(Math.random() * 40);
+  const l = 40 + Math.floor(Math.random() * 35);
+  setColorHSL(h, s, l);
+});
+
+const driftBtn = document.getElementById('driftBtn');
+driftBtn.addEventListener('click', () => setDrift(!state.drift));
+
+// ================= スライダー =================
+const sl = id => document.getElementById(id);
+function syncSliders() {
+  sl('hue').value = state.h; sl('hueV').textContent = pad3(state.h);
+  sl('sat').value = state.s; sl('satV').textContent = pad3(state.s);
+  sl('lum').value = state.l; sl('lumV').textContent = pad3(state.l);
+}
+sl('hue').addEventListener('input', e => { setColorHSL(+e.target.value, state.s, state.l, true); });
+sl('sat').addEventListener('input', e => { setColorHSL(state.h, +e.target.value, state.l, true); });
+sl('lum').addEventListener('input', e => { setColorHSL(state.h, state.s, +e.target.value, true); });
+sl('spd').addEventListener('input', e => {
+  state.speed = e.target.value / 100;
+  sl('spdV').textContent = pad3(e.target.value);
+});
+sl('glw').addEventListener('input', e => {
+  state.glow = e.target.value / 100;
+  sl('glwV').textContent = pad3(e.target.value);
+});
+
+// ================= システムボタン =================
+document.getElementById('shuffleBtn').addEventListener('click', () => {
+  if (state.mode === 'FLOW') {
+    palette = randomPalette();
+    buildBlobs();
+  } else {
+    document.getElementById('rndBtn').click();
+  }
+});
+document.getElementById('fsBtn').addEventListener('click', () => {
+  const el = document.documentElement;
+  if (!document.fullscreenElement) {
+    (el.requestFullscreen || el.webkitRequestFullscreen || function(){}).call(el);
+  } else {
+    (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document);
+  }
+});
+// ===== 完全無文字モード =====
+const toast = document.getElementById('toast');
+let toastT;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+function hideUI() {
+  setConsole(false);
+  document.body.classList.add('ui-off');
+  showToast('DOUBLE-TAP OR [ESC] TO EXIT');
+}
+function restoreUI() {
+  document.body.classList.remove('ui-off');
+  toast.classList.remove('show');
+}
+document.getElementById('uiOffBtn').addEventListener('click', hideUI);
+
+// ================= タッチ =================
+let lastSpawn = 0;
+function spawnAt(x, y) {
+  const nowT = performance.now();
+  if (nowT - lastSpawn < 70) return;
+  lastSpawn = nowT;
+  let color;
+  if (state.mode === 'FLOW') {
+    color = palette[Math.floor(Math.random() * palette.length)];
+  } else {
+    const [h, s, l] = currentHSL;
+    color = `hsl(${h}, ${s}%, ${Math.min(l + 22, 92)}%)`;
+  }
+  blobs.push(new Blob(color, x, y, false));
+  if (blobs.length > 40) {
+    const idx = blobs.findIndex(b => b.life !== Infinity);
+    if (idx >= 0) blobs.splice(idx, 1);
+  }
+}
+let lastTap = 0, lastTapX = 0, lastTapY = 0;
+canvas.addEventListener('pointerdown', e => {
+  if (document.body.classList.contains('ui-off')) {
+    // 無文字モード中: シングルタップは色あそびのみ、ダブルタップで復帰
+    const nowT = performance.now();
+    if (nowT - lastTap < 350 &&
+        Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 60) {
+      restoreUI();
+      lastTap = 0;
+      return;
+    }
+    lastTap = nowT; lastTapX = e.clientX; lastTapY = e.clientY;
+    spawnAt(e.clientX, e.clientY);
+    return;
+  }
+  setConsole(false);
+  spawnAt(e.clientX, e.clientY);
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.buttons > 0 || e.pointerType === 'touch') spawnAt(e.clientX, e.clientY);
+});
+
+// ================= キーボードショートカット(PC) =================
+window.addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return; // 入力中は無効
+  const k = e.key.toLowerCase();
+  const hueStep = e.shiftKey ? 10 : 2;
+  switch (k) {
+    case 'escape':
+      restoreUI();
+      setConsole(false);
+      break;
+    case 'h':
+      document.body.classList.contains('ui-off') ? restoreUI() : hideUI();
+      break;
+    case 'f': document.getElementById('fsBtn').click(); break;
+    case 'd': setDrift(!state.drift); break;
+    case 'r': document.getElementById('rndBtn').click(); break;
+    case 's': document.getElementById('shuffleBtn').click(); break;
+    case 'm': setConsole(!consoleEl.classList.contains('open')); break;
+    case '1': setMode('FLOW'); break;
+    case '2': setMode('MONO'); break;
+    case '3': setMode('AUDIO'); break;
+    case 'arrowleft':
+      e.preventDefault();
+      setColorHSL((state.h - hueStep + 360) % 360, state.s, state.l, true);
+      break;
+    case 'arrowright':
+      e.preventDefault();
+      setColorHSL((state.h + hueStep) % 360, state.s, state.l, true);
+      break;
+    case 'arrowup':
+      e.preventDefault();
+      setColorHSL(state.h, state.s, Math.min(95, state.l + 1), true);
+      break;
+    case 'arrowdown':
+      e.preventDefault();
+      setColorHSL(state.h, state.s, Math.max(5, state.l - 1), true);
+      break;
+  }
+});
+
+// ================= スリープ防止 =================
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+    }
+  } catch (e) { /* 非対応は無視 */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') keepAwake();
+});
+keepAwake();
+
+updateStat();
+syncSliders();
+</script>
+</body>
+</html>
