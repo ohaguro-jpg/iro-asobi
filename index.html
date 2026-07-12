@@ -805,14 +805,28 @@ document.getElementById('shuffleBtn').addEventListener('click', () => {
     document.getElementById('rndBtn').click();
   }
 });
-document.getElementById('fsBtn').addEventListener('click', () => {
+const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+function fsBlockedHint() {
+  // 全画面APIが使えない環境 → 没入モードに切替 + ブラウザ全画面ショートカット案内
+  hideUI();
+  showToast(isMac ? 'キーボード [⌃] + [⌘] + [F] で全画面' : 'キーボード [F11] で全画面');
+}
+function toggleFullscreen() {
   const el = document.documentElement;
-  if (!document.fullscreenElement) {
-    (el.requestFullscreen || el.webkitRequestFullscreen || function(){}).call(el);
-  } else {
-    (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document);
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const exit = document.exitFullscreen || document.webkitExitFullscreen;
+  const inFs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (!inFs) {
+    if (!req) { fsBlockedHint(); return; }
+    try {
+      const p = req.call(el);
+      if (p && p.catch) p.catch(() => fsBlockedHint());
+    } catch (e) { fsBlockedHint(); }
+  } else if (exit) {
+    exit.call(document);
   }
-});
+}
+document.getElementById('fsBtn').addEventListener('click', toggleFullscreen);
 // ===== 完全無文字モード =====
 const toast = document.getElementById('toast');
 let toastT;
@@ -887,7 +901,7 @@ window.addEventListener('keydown', e => {
     case 'h':
       document.body.classList.contains('ui-off') ? restoreUI() : hideUI();
       break;
-    case 'f': document.getElementById('fsBtn').click(); break;
+    case 'f': toggleFullscreen(); break;
     case 'd': setDrift(!state.drift); break;
     case 'r': document.getElementById('rndBtn').click(); break;
     case 's': document.getElementById('shuffleBtn').click(); break;
