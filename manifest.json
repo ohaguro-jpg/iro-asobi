@@ -1,0 +1,14 @@
+{
+  "name": "CHROMA//LAB",
+  "short_name": "CHROMA",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#050607",
+  "theme_color": "#050607",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

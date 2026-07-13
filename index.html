@@ -4,8 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-title" content="CHROMA">
+<meta name="theme-color" content="#050607">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <title>CHROMA//LAB — いろあそび</title>
 <style>
   :root {
@@ -558,29 +563,35 @@ function drawMono(dt) {
   currentHex = rgb2hex(...currentRGB);
 
   const drift = tt * (0.15 + state.speed * 0.5);
-  const breathe = 1 + 0.07 * Math.sin(tt * 0.6);
+  const breathe = 1 + 0.06 * Math.sin(tt * 0.6);
   const R = Math.max(W, H);
 
-  ctx.fillStyle = `hsl(${h}, ${s * 0.85}%, ${l * 0.42}%)`;
+  // 通常合成(source-over)。加算合成は中央が飽和して白飛びするため使わない
+  ctx.globalCompositeOperation = 'source-over';
+
+  // ベース: その色の少し暗いバージョン
+  const baseL = Math.max(5, l * 0.5);
+  ctx.fillStyle = `hsl(${h}, ${s}%, ${baseL}%)`;
   ctx.fillRect(0, 0, W, H);
 
-  ctx.globalCompositeOperation = 'lighter';
+  // GLW で明暗の広がりを調整。ハイライトは白まで飛ばさないよう上限を抑える
+  const spread = 6 + state.glow * 20;
+  const hiL = Math.min(l + spread, 72);   // 明るい部分
+  const loL = Math.max(4, l * 0.38);      // 影
   const spots = [
-    { x: W * (0.32 + 0.20 * Math.sin(drift)),        y: H * (0.36 + 0.18 * Math.cos(drift * 0.8)), r: R * 0.95 * breathe, c: `hsl(${h}, ${s}%, ${l}%)`,                            a: 0.50 },
-    { x: W * (0.72 + 0.18 * Math.cos(drift * 0.6)),  y: H * (0.68 + 0.20 * Math.sin(drift * 0.7)), r: R * 0.80 * breathe, c: `hsl(${(h + 24) % 360}, ${s}%, ${Math.max(l * 0.8, 8)}%)`, a: 0.42 },
-    { x: W * (0.55 + 0.25 * Math.sin(drift * 0.45)), y: H * (0.22 + 0.16 * Math.cos(drift * 0.5)), r: R * 0.45 * breathe, c: `hsl(${(h + 336) % 360}, ${s}%, ${Math.min(l + 14, 92)}%)`, a: 0.30 },
+    { x: W * (0.30 + 0.24 * Math.sin(drift)),        y: H * (0.32 + 0.20 * Math.cos(drift * 0.8)), r: R * 0.95 * breathe, ll: hiL, a: 0.95 },
+    { x: W * (0.74 + 0.20 * Math.cos(drift * 0.6)),  y: H * (0.72 + 0.20 * Math.sin(drift * 0.7)), r: R * 0.85 * breathe, ll: loL, a: 0.90 },
+    { x: W * (0.55 + 0.26 * Math.sin(drift * 0.45)), y: H * (0.50 + 0.22 * Math.cos(drift * 0.5)), r: R * 0.60 * breathe, ll: l,   a: 0.55 },
   ];
-  const glow = 0.4 + state.glow * 0.6;
   for (const sp of spots) {
     const g = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, sp.r);
-    g.addColorStop(0, sp.c);
-    g.addColorStop(1, 'transparent');
-    ctx.globalAlpha = sp.a * glow;
+    g.addColorStop(0, `hsla(${h}, ${s}%, ${sp.ll}%, ${sp.a})`);
+    g.addColorStop(1, `hsla(${h}, ${s}%, ${sp.ll}%, 0)`);
+    ctx.globalAlpha = 1;
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
   ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
 }
 
 function drawFlow(dt) {
