@@ -70,6 +70,12 @@
     color: var(--dim);
   }
   #sysStat { display: flex; align-items: center; gap: 6px; }
+  .vcount {
+    color: var(--acc);
+    margin-right: 10px;
+    text-shadow: 0 0 8px color-mix(in srgb, var(--acc) 45%, transparent);
+  }
+  #sysWrap { display: flex; align-items: center; }
   #sysDot {
     width: 6px; height: 6px;
     background: var(--acc);
@@ -311,7 +317,10 @@
 <header id="hud">
   <div class="hud-row">
     <span>CHROMA://LAB</span>
-    <span id="sysStat"><span id="sysDot"></span><span id="statTxt">SYS.OK</span></span>
+    <span id="sysWrap">
+      <span id="visitors" class="vcount">◎ VISITS ····</span>
+      <span id="sysStat"><span id="sysDot"></span><span id="statTxt">SYS.OK</span></span>
+    </span>
   </div>
   <div id="hexOut">#39F3A2</div>
 </header>
@@ -938,6 +947,31 @@ window.addEventListener('keydown', e => {
       break;
   }
 });
+
+// ================= 訪問者カウンター =================
+// Abacus(無料・登録不要): /hit で加算, /get で読取のみ
+const CT_BASE = 'https://abacus.jasoncameron.dev';
+const CT_NS = 'iro-asobi-ohaguro-jpg';
+const CT_KEY = 'visits';
+const vEl = document.getElementById('visitors');
+function showVisitors(n) {
+  if (typeof n !== 'number' || isNaN(n)) return;
+  vEl.textContent = '◎ VISITS ' + String(n).padStart(4, '0');
+}
+(async function countVisit() {
+  let counted = false;
+  try { counted = !!localStorage.getItem('chroma_counted'); } catch (e) {}
+  try {
+    // 同じ人の再訪は加算せず読取だけ(≒訪れた人数)
+    const path = counted ? '/get/' : '/hit/';
+    const r = await fetch(CT_BASE + path + CT_NS + '/' + CT_KEY, { cache: 'no-store' });
+    const d = await r.json();
+    showVisitors(d.value);
+    if (!counted) { try { localStorage.setItem('chroma_counted', '1'); } catch (e) {} }
+  } catch (e) {
+    vEl.textContent = '◎ VISITS ----';
+  }
+})();
 
 // ================= スリープ防止 =================
 let wakeLock = null;
